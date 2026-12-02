@@ -176,8 +176,8 @@ name: publish
 
 on:
   # The software half, as in the Entroptics repository: pushing a `v*` tag runs the readiness gate,
-  # and when it passes the `github-release` job creates the GitHub Release. Zenodo's GitHub
-  # integration archives that release and mints the version DOI, so the gate always runs before a
+  # and when it passes the `github-release` job creates the GitHub Release and the `zenodo` job
+  # makes its Zenodo version, with the paper as its own file, so the gate always runs before a
   # DOI exists.
   push:
     tags: ["v*"]
@@ -356,7 +356,7 @@ jobs:
     uses: ./.github/workflows/tests.yml
 
   # ================================================================================================
-  # github-release -- create the GitHub Release once both gates pass. Zenodo archives the release.
+  # github-release -- create the GitHub Release once both gates pass.
   # ================================================================================================
   github-release:
     name: create the GitHub Release
@@ -370,8 +370,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # A re-fired workflow (a moved tag looks like a new push) must not create a second release:
-      # the Zenodo webhook treats every release as a new version.
+      # A re-fired workflow (a moved tag looks like a new push) must not create a second release.
       - name: Is this version already released?
         id: existing
         env:
@@ -392,6 +391,17 @@ jobs:
         with:
           tag_name: ${{ env.TAG }}
           generate_release_notes: true
+
+  # ================================================================================================
+  # zenodo -- the Zenodo version of the release, with the paper as its own file.
+  # ================================================================================================
+  zenodo:
+    needs: github-release
+    uses: Agience/entroptics/.github/workflows/zenodo.yml@main
+    with:
+      tag: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.ref_name }}
+      pdf: research/paper/mass-gap.pdf
+    secrets: inherit
 
   # ================================================================================================
   # data-verify -- the checksum gate. Self-hosted, because the bytes are only ever there.
